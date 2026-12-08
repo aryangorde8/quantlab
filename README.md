@@ -1,41 +1,129 @@
-# QuantLab — open-source systematic investing research engine
+# QuantLab — does a published leverage rule survive its own publication?
 
-A free, transparent Python engine that reproduces — and stress-tests — strategies
-from published, peer-reviewed investment research. What hedge funds sell as a
-black box, this repo shows as ~400 lines of readable code with every assumption
-disclosed.
+A Python engine that reproduces published trend-following and leverage
+research, then asks whether it held up *after* it was published. Every cost
+and every assumption is listed below, including the ones I chose myself.
 
-![Flagship equity curve](chart_flagship.png)
+## The question and the honest test
 
-## Headline result
+Gayed & Bilello (2016, *Leverage for the Long Run*) proposed holding a
+leveraged equity fund only while the index is above its 200-day moving
+average. My v1 rule, **LRS-VT**, adds volatility targeting (Moreira & Muir
+2017) and holds 10-year Treasuries when risk-off. The test is the decade
+*after* the paper was published, 2016-07-01 → 2026-07-07. The asset is the
+Nasdaq Composite, run as a simulated 3x daily-reset fund, net of fund fees,
+financing and 10 bps per switch (`results_out_of_sample.csv`):
 
-**The flagship "LRS-VT2" strategy compounded at 28.0%/year for 55 years
-(1971–2026) in backtest** — net of fund fees, financing costs, transaction
-costs, and a 1-day execution lag. Its predecessor LRS-VT (25.4%/yr, simpler,
-lower drawdown) remains in the results as the conservative baseline. In the
-honest test — the decade *after* the core paper was published (2016–2026) —
-LRS-VT2 compounded at 41.9%/yr on the Nasdaq Composite.
+| Nasdaq Composite, 2016-07 → 2026-07 | CAGR | Sharpe | Max drawdown |
+|---|---|---|---|
+| 3x SMA200 (the paper's rule, as published) | 42.5% | 0.95 | −56.7% |
+| **3x LRS-VT (v1: SMA200 + vol targeting + Treasuries)** | **39.2%** | **0.93** | **−45.5%** |
+| 3x buy & hold | 35.8% | 0.77 | −82.2% |
+| 1x buy & hold | 18.9% | 0.79 | −36.0% |
 
-**Why v2:** trend filters lag V-shaped rebounds (Jan 2019, Apr 2020, Jan
-2023), and at 3x leverage those first weeks off the bottom are most of the
-gap to buy & hold. v2 adds three literature-standard fixes — risk-off only
-below BOTH the 50d and 200d SMA (two-speed ladder), volatility scaling only
-when 20d vol exceeds 1.25x long-run vol (conditional vol management, cf.
-Cederburg et al. 2020), and absolute momentum on the defensive leg (UST10 vs
-T-bills, Antonacci) which sidesteps 2022-style joint stock/bond selloffs.
-On the TQQQ asset (3x Nasdaq-100, 2010–2026) this cuts the wealth gap to
-buy & hold from 3.5x to 2.05x while keeping the dot-com decade POSITIVE
-(+8.4%/yr vs -49%/yr for 3x B&H). Full disclosure: the v2 refinements were
-developed while studying that 2010–2026 gap, so treat their edge over v1
-with the usual out-of-sample humility; they do hold across the S&P 500,
-Nasdaq Composite, and Nasdaq 100 over 40-76 years.
+What this does and doesn't show:
 
-## Cutting drawdowns: the Defense frontier
+- **Drawdown is the robust result.** Both rules held 3x leverage with a
+  drawdown 25–37 points shallower than 3x buy & hold.
+- **The Sharpe gain is weak evidence.** On its own, a 10-year Sharpe estimate
+  near 0.9 has a standard error of roughly 0.38 (Lo 2002, assuming i.i.d.
+  returns). That doesn't rule out a real edge, but it's one decade, and one
+  that was kind to tech.
+- **Vol targeting didn't add Sharpe in this decade; it cut drawdown.** The
+  plain 200-day rule did as well on Sharpe. Over the full 1971–2026 history,
+  vol targeting is what takes the 3x drawdown from −90.1% (3x SMA200) to
+  −55.9% (LRS-VT), per `results_full_history.csv`.
+- **Only the SMA200 row is cleanly out of sample.** The 200-day average is the
+  paper's parameter. The vol-targeting details (a 20-day window, an expanding
+  long-run estimate with a 504-day warm-up, and the estimator's form) are my
+  choices. I made them after comparing alternatives on data that includes
+  this decade.
 
-Diagnosis of the deep drawdowns showed two mechanisms: crashes that begin
-ABOVE the 200d SMA (April 2000 fell 25% before touching the exit line after a
-parabolic run) and multi-year bears ground out at partial exposure. Two fixes,
-plus the mathematically efficient blend:
+The refinements further down (v2, Defense, 60/40, Fortress) were developed
+while studying 2010–2026, so their numbers for this window are **in-sample**.
+
+## Read this before believing any of it
+
+1. **A backtest is not a promise.** 25.4% is what the v1 rules *would have*
+   earned on the Nasdaq Composite from 1971 to 2026. Past performance does
+   not guarantee future results. Anyone claiming a guaranteed CAGR is lying
+   to you.
+2. **The drawdowns are real and brutal.** v1 lost **−56% peak to trough** and
+   **−30% in its worst year**. Most people can't hold through that, and
+   selling at the bottom turns a paper drawdown into a permanent loss.
+3. **Survivorship of the idea.** The US equity market is history's best
+   performer, and the same rules earned less on other markets. The 2016+
+   window is the strongest evidence here, but it is one decade, and one that
+   was kind to tech.
+4. **The refinements are in-sample.** The parameters that distinguish v2,
+   Defense and Fortress were chosen by comparing backtests over the full
+   history, which includes 2016–2026. The search ran in scratch scripts that
+   were not committed, so the number of configurations tried isn't recorded.
+   `run_research.py` prints all configs under one "after publication"
+   heading. Only the B&H, SMA200 and TSMOM rows there are untouched published
+   rules.
+5. **Several inputs are my choices, not data** (see
+   [Parameters](#parameters-from-the-papers-and-chosen-by-me)). The biggest is
+   the dividend correction: a flat yield is added to every daily index
+   return *before* leverage. At 3x, Nasdaq's 0.6%/yr becomes about
+   +1.8 pp/yr of return in every 3x result.
+6. **Execution is at the signal close.** Signals use only data up to the
+   prior close, so there is no look-ahead. But the trade happens at that same
+   close, with no extra day of delay. Trading at the next open would cost the
+   overnight gap, and that cost isn't measured here.
+7. **Taxes are not modelled.** About 6 switches a year generate mostly
+   short-term capital gains. In a taxable account, results will be materially
+   worse.
+8. **Leveraged ETFs can behave badly** in ways a daily simulation can't fully
+   capture: gap opens through stops, financing spreads blowing out, fund
+   closures.
+9. **Price data isn't pinned.** It is downloaded from Yahoo and cached locally
+   in `data_cache/`, which is not committed. Adjusted series get restated, so
+   a fresh run can differ slightly from the committed `results_*.csv`.
+10. **This is education and research, not investment advice.**
+
+## The refinements (developed on the same data, so not out of sample)
+
+![LRS-VT2 equity curve, full history](chart_flagship.png)
+
+*The chart shows LRS-VT2 over 1971–2026. Its subtitle reads "1-day execution
+lag"; see item 6 above for what execution actually means here.*
+
+**The "LRS-VT2" strategy compounded at 28.0%/year for 55 years
+(1971–2026) in backtest**, net of fund fees, financing costs and transaction
+costs. LRS-VT (v1, 25.4%/yr, simpler, lower drawdown) is the baseline tested
+above. From 2016 to 2026, LRS-VT2 compounded at 41.9%/yr on the Nasdaq
+Composite. v2 was designed while studying that window, so that figure is
+in-sample.
+
+**Why v2:** trend filters lag V-shaped rebounds (Jan 2019, Apr 2020,
+Jan 2023), and at 3x leverage those first weeks off the bottom are most of
+the gap to buy & hold. v2 adds three literature-standard fixes:
+
+- **Two-speed ladder:** go risk-off only below BOTH the 50d and 200d SMA.
+- **Conditional vol management:** scale volatility only when 20d vol exceeds
+  1.25x long-run vol (cf. Cederburg et al. 2020).
+- **Absolute momentum on the defensive leg:** UST10 vs T-bills (Antonacci),
+  which sidesteps 2022-style joint stock/bond selloffs.
+
+On the TQQQ asset (3x Nasdaq-100, 2010–2026), this cuts the wealth gap to
+buy & hold from 3.5x to 2.05x, while keeping the dot-com decade POSITIVE
+(+8.4%/yr vs −49%/yr for 3x B&H). That gap figure is LRS-VT2's own. The
+Defense and Fortress configs below trade more of the bull-market return for
+shallower drawdowns, so they close less of it. The v2 refinements do hold
+across the S&P 500, Nasdaq Composite and Nasdaq 100 over 40–76 years. But
+they were developed on that same history, so treat their edge over v1 with
+out-of-sample humility.
+
+### Cutting drawdowns: the Defense frontier
+
+Diagnosing the deep drawdowns showed two mechanisms:
+
+- **Crashes that begin ABOVE the 200d SMA.** After a parabolic run, April
+  2000 fell 25% before it touched the exit line.
+- **Multi-year bears ground out at partial exposure.**
+
+Two fixes, plus the mathematically efficient blend:
 
 | Config (Nasdaq Comp, 1971–2026) | CAGR | MaxDD | Worst yr | Sharpe |
 |---|---|---|---|---|
@@ -43,29 +131,50 @@ plus the mathematically efficient blend:
 | **LRS-Defense** (warning rung 0.5 + extension cap 0.25) | **30.2%** | **-60.2%** | -37.8% | 0.85 |
 | **60/40 Defense + bond-momentum** | 21.9% | **-36.9%** | -22.9% | **0.89** |
 
-On the Nasdaq-100 (TQQQ) the 60/40 blend halves max drawdown outright
-(-77% → -37.5%). Sharpe RISES along this frontier — blending with the
-defensive leg is the efficient way to buy drawdown reduction. Signal-level
-alternatives tested and rejected: re-entry throttling (made drawdowns worse —
-mid-bear rallies are net cushioning), equity-curve governors (halve DD but
-collapse CAGR to 12-18% by staying de-levered through recoveries), per-stint
-stops (mechanically redundant below the fast SMA). The bond frontier costs
-~2pp CAGR per 6pp of drawdown reduction.
+On the Nasdaq-100 (TQQQ), the 60/40 blend halves max drawdown outright
+(−77% → −37.5%). Sharpe RISES along this frontier, so blending with the
+defensive leg is the efficient way to buy drawdown reduction. The bond
+frontier costs about 2pp of CAGR per 6pp of drawdown reduction.
+
+Signal-level alternatives were tested and rejected:
+
+- **Re-entry throttling** made drawdowns worse; mid-bear rallies are net
+  cushioning.
+- **Equity-curve governors** halved drawdown but collapsed CAGR to 12–18%,
+  because they stayed de-levered through recoveries.
+- **Per-stint stops** were mechanically redundant below the fast SMA.
+
+### LRS-Fortress: adding gold
 
 **LRS-Fortress beats that frontier by adding a second return source: gold.**
-70% [LRS-Defense equity with a gold-augmented defensive rotation (risk-off
-money goes to the stronger of UST10/gold by 12m momentum, else T-bills)] +
-30% [2x gold-trend sleeve (Faber 2007 rule; implementable via UGL)]. Gold is
-the crisis asset that carried 2000-03 and the 1970s. Result on the Nasdaq
-Composite, 1971–2026: **28.0% CAGR (identical to LRS-VT2), max drawdown
--49.3% (vs -66.6%), Sharpe 0.94 (vs 0.75)**, worst year -34.0% (vs -41.7%),
-and every drawdown episode in 55 years below -50% (2008: -49.3%, recovered in
-10 months). Gold data: LBMA monthly pre-2001 (sleeve smoothing never touches
-a drawdown episode — all lie in the daily-futures era), COMEX daily after.
-Caveats: the Nasdaq-100 version still reaches -53.6% (dot-com is crueler
-there); the config was assembled studying the very crises it defends against,
-so out-of-sample humility applies — though its OOS decade (2016+) delivered
-31.8% at -47.2%.
+It is 70% LRS-Defense equity with a gold-augmented defensive rotation, plus
+30% in a 2x gold-trend sleeve (Faber 2007 rule; implementable via UGL). In
+the rotation, risk-off money goes to whichever of UST10 or gold is stronger
+by 12-month momentum, or else to T-bills. Gold is the crisis asset that
+carried 2000–03 and the 1970s.
+
+On the Nasdaq Composite, 1971–2026, compared with LRS-VT2:
+
+| | LRS-Fortress | LRS-VT2 |
+|---|---|---|
+| CAGR | 28.0% | 28.0% |
+| Max drawdown | −49.3% | −66.6% |
+| Sharpe | 0.94 | 0.75 |
+| Worst year | −34.0% | −41.7% |
+
+Every drawdown episode in those 55 years stays below −50% (2008: −49.3%,
+recovered in 10 months).
+
+Gold data is LBMA monthly before 2001 and COMEX daily after. The monthly
+data's smoothing never touches a drawdown episode, because they all fall in
+the daily-futures era.
+
+Caveats:
+
+- The Nasdaq-100 version still reaches −53.6%; dot-com was crueler there.
+- The config was assembled while studying the very crises it defends
+  against. Its 2016+ figures (31.8% CAGR at −47.2%) are in-sample for the
+  same reason.
 
 ## The strategy (every piece is published research)
 
@@ -76,23 +185,41 @@ so out-of-sample humility applies — though its OOS decade (2016+) delivered
 | Volatility targeting | Scale the position by `min(1, σ_longrun / σ_20day)` — de-lever into vol spikes (1987, 2020) that hit while still above the SMA | Moreira & Muir (2017), *Volatility-Managed Portfolios*, Journal of Finance |
 | Risk-off asset | 10-year Treasuries (not cash) when below the SMA — they rally in the flights-to-quality that coincide with equity crashes | Antonacci (2014); Faber (2007) |
 
-No fitted parameters: 200-day SMA and 12-month momentum are the literature's
-canonical values, and the vol target is the asset's own expanding historical
-volatility (point-in-time, no look-ahead).
+### Parameters: from the papers, and chosen by me
+
+The 200-day SMA, the 12-month momentum lookback and the 10-month gold SMA
+are the published values. The long-run volatility is an expanding,
+point-in-time estimate, with no look-ahead. Everything else below is my
+choice:
+
+| Chosen by me | Value | Where |
+|---|---|---|
+| Realized-vol window | 20 days | `quantlab/strategies.py` |
+| Warm-up before long-run vol exists (position is 0 until then) | 504 days | `quantlab/strategies.py` |
+| Fund expense ratio | 0.95%/yr (real UPRO/TQQQ fees) | `quantlab/leverage.py` |
+| Financing spread on borrowed notional | T-bill + 0.50% | `quantlab/leverage.py` |
+| Transaction cost | 10 bps per full switch | `quantlab/backtest.py` |
+| Dividend yield added to price returns | S&P 2.9%, Nasdaq 0.6%/yr, flat | `run_research.py` |
+| Defensive Treasury maturity | 10 years | `run_research.py`, `quantlab/bonds.py` |
+| v2 / Defense: fast SMA, vol veto, warning rung, extension cap | 50d, 1.25×, 0.5, 0.25 | `quantlab/strategies.py`, `run_research.py` |
+| Fortress: sleeve split, gold-sleeve leverage | 70/30, 2× | `run_research.py` |
+| Indian cash yield (Nifty runs) | 6.5%/yr, flat | `quantlab/india.py` |
 
 ## Realism (what the backtest charges you)
 
 - **0.95% expense ratio** and **T-bill + 0.50% financing** on the borrowed 2x
-  notional — matches real 3x funds (UPRO/TQQQ); volatility decay emerges
-  automatically from daily compounding.
+  notional, which matches real 3x funds (UPRO/TQQQ). Volatility decay
+  emerges automatically from daily compounding.
 - **10 bps transaction cost** per full switch (~6 switches/year).
-- **1-day execution lag** on every signal — no trading on information you
-  don't have yet.
-- Simulated Treasury returns validated at **0.947 daily correlation** against
-  the real IEF ETF (2002–2026), and slightly conservative.
-- Dividend correction is conservative (Nasdaq +0.6%/yr vs its ~0.8–1.3%
-  history), since Yahoo index series are price-only while leveraged funds'
-  swaps earn total return.
+- **Signals use only data up to the prior close, and execute at that close.**
+  The position for day *t* is decided at the close of *t−1*
+  (`signal.shift(1)` in `quantlab/strategies.py`).
+- Simulated Treasury returns are validated at **0.947 daily correlation**
+  against the real IEF ETF (2002–2026), and run slightly conservative.
+- **Dividend correction.** Yahoo's index series are price-only, while
+  leveraged funds' swaps earn total return, so a flat yield is added daily
+  (Nasdaq +0.6%/yr, below its ~0.8–1.3% history). It is a typed-in constant,
+  not dividend data, and it is levered with everything else.
 
 ## Run it
 
@@ -101,39 +228,32 @@ pip install pandas numpy yfinance matplotlib
 python run_research.py
 ```
 
-Outputs: full-history and out-of-sample tables for the complete
-{index} × {leverage} × {strategy} matrix, decade-by-decade breakdown,
-`results_*.csv`, and `chart_flagship.png`. Data is cached in `data_cache/`
-after the first run.
+Outputs:
 
-## Read this before believing any of it
+- full-history and post-publication tables for the complete
+  {index} × {leverage} × {strategy} matrix
+- a decade-by-decade breakdown
+- `results_*.csv` and `chart_flagship.png`
 
-1. **A backtest is not a promise.** 25.4% is what the rules *would have*
-   earned. Past performance does not guarantee future results — anyone
-   claiming a guaranteed CAGR is lying to you.
-2. **The drawdowns are real and brutal.** The flagship lost **-56% peak to
-   trough** and **-30% in its worst year**. Most people cannot hold through
-   that; selling at the bottom converts a paper drawdown into a permanent loss.
-3. **Survivorship of the idea.** The US equity market is history's best
-   performer; the same rules on other markets earned less. The 2016+
-   out-of-sample window is the strongest evidence here, but it is one decade,
-   and one that was kind to tech.
-4. **Taxes are not modeled.** ~6 switches/year generates mostly short-term
-   capital gains; in a taxable account results will be materially worse.
-5. **Leveraged ETFs can behave badly** in ways daily simulation can't fully
-   capture (gap opens through stops, financing spreads blowing out, fund
-   closures).
-6. **This is education and research, not investment advice.**
+Data is cached in `data_cache/` after the first run (not committed; see
+item 9 above).
 
 ## Nifty 500 extension (India + local AI analyst)
 
 `run_nifty500.py` applies the trend-filter research to **every Nifty 500
-constituent** (NSE official list): buy & hold vs the 200-day SMA filter per
-stock, idle cash at the Indian T-bill yield. Results are ranked and saved to
-`results_nifty500.csv`, and a **local Ollama 7B model** (qwen2.5:7b) writes
-the research commentary in `NIFTY500_REPORT.md` — fully free and offline; the
-LLM narrates the engine's numbers, it never invents them. Extra caveat there:
-today's constituent list means survivorship bias.
+constituent** (NSE official list). For each stock it compares buy & hold with
+the 200-day SMA filter, with idle cash at the Indian T-bill yield. Results
+are ranked and saved to `results_nifty500.csv`.
+
+On the 396 stocks with at least 5 years of history, the filter cut max
+drawdown on 88% of names but improved Sharpe on only 44%. Median CAGR was
+16.6%, against 19.6% for buy & hold. That is drawdown control, not alpha.
+Survivorship bias also applies, because the run uses today's constituent
+list.
+
+A **local Ollama 7B model** (qwen2.5:7b) writes the research commentary in
+`NIFTY500_REPORT.md`. It is fully free and offline. The LLM narrates the
+engine's numbers and never invents them.
 
 ```bash
 python run_nifty500.py                  # full Nifty 500 (default)
@@ -143,18 +263,25 @@ python run_nifty500.py niftymidcap150   # Nifty Midcap 150 only
 
 ## TradingView
 
-`tradingview/LRS_VT.pine` implements the flagship live: open a **daily** chart
-of the fund you'd trade (e.g. TQQQ), paste the script into the Pine Editor,
-and it computes the regime on the underlying index, sizes the position by the
-vol target, fills orders next bar (same 1-day lag as the backtest), and ships
-alerts for risk-on / risk-off / rebalance. When risk-off it goes flat — park
-real proceeds in T-bills/Treasuries yourself (SGOV/IEF).
+`tradingview/LRS_VT.pine` implements the strategy live:
+
+1. Open a **daily** chart of the fund you'd trade (e.g. TQQQ).
+2. Paste the script into the Pine Editor.
+
+It computes the regime on the underlying index and sizes the position by
+the vol target. It fills at the signal bar's close
+(`process_orders_on_close`), the same execution as the Python engine, and
+sends alerts for risk-on, risk-off and rebalance. When risk-off it goes flat,
+so park real proceeds in T-bills or Treasuries yourself (SGOV/IEF).
 
 `tradingview/LRS_India.pine` is the 1x Indian adaptation (no leveraged equity
-ETFs exist in India) for NSE stocks, index ETFs and indices: two-speed trend
-ladder validated on the Nifty Midcap 150 backtest (ladder median Sharpe 0.49
-vs 0.43 for the plain 200d filter; beats B&H Sharpe on 54% of stocks), vol
-veto default-off (marginal at 1x), liquid fund when risk-off.
+ETFs exist in India) for NSE stocks, index ETFs and indices:
+
+- **Two-speed trend ladder**, validated on the Nifty Midcap 150 backtest:
+  ladder median Sharpe 0.49 vs 0.43 for the plain 200d filter, and it beats
+  B&H Sharpe on 54% of stocks.
+- **Vol veto** off by default (marginal at 1x).
+- **Liquid fund** when risk-off.
 
 ## Project layout
 
@@ -169,6 +296,6 @@ quantlab/
   report.py          # equity-curve + drawdown chart
   india.py           # Nifty 500 universe + bulk price download
   ollama_analyst.py  # local-LLM research commentary (Ollama)
-run_research.py      # the US flagship research run
+run_research.py      # the US research run
 run_nifty500.py      # the Nifty 500 cross-sectional run
 ```

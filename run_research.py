@@ -132,14 +132,15 @@ def main() -> None:
     results = build_returns()
 
     print("=" * 100)
-    print("FULL HISTORY — net of fees, financing, transaction costs, 1-day execution lag")
+    print("FULL HISTORY — net of fees, financing, transaction costs; signals use data to the prior close, executed at that close")
     print("=" * 100)
     full = table(results)
     print(full.to_string())
 
     print()
     print("=" * 100)
-    print(f"OUT-OF-SAMPLE — {PAPER_PUBLICATION} to today (after the strategy was published; no hindsight)")
+    print(f"AFTER PUBLICATION — {PAPER_PUBLICATION} to today. Out of sample only for the untouched published rules "
+          "(B&H, SMA200, TSMOM); the LRS variants were developed with this window in view")
     print("=" * 100)
     oos = table(results, period=slice(PAPER_PUBLICATION, None))
     print(oos.to_string())
@@ -173,7 +174,7 @@ def main() -> None:
         results["Nasdaq Comp 1x B&H"]["returns"],
         strat_label="LRS-VT2 flagship (3x Nasdaq, dual-speed trend + vol veto, bond-momentum risk-off)",
         bench_label="Nasdaq Composite buy & hold",
-        subtitle="1971–2026, net of fees, financing, transaction costs; 1-day execution lag. "
+        subtitle="1971–2026, net of fees, financing, transaction costs; executed at the signal close. "
                  "Backtest — not a guarantee of future returns.",
     )
     print(f"\nSaved: results_full_history.csv, results_out_of_sample.csv, {chart}")

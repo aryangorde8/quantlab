@@ -103,7 +103,8 @@ def main() -> None:
         f.write(f"*Universe: NSE {label} constituents; {len(df)} stocks with "
                 f">= {MIN_YEARS:.0f} years of history backtested. Strategy: long "
                 "when price > 200-day SMA, else cash at 6.5%. 10 bps costs, "
-                "1-day execution lag. Data: Yahoo Finance, dividend-adjusted.*\n\n")
+                "signals use data to the prior close, executed at that close. "
+                "Data: Yahoo Finance, dividend-adjusted.*\n\n")
         f.write("## Aggregate results\n\n" + agg_text + "\n\n")
         f.write("## Market summary (AI-generated, qwen2.5:7b via Ollama)\n\n")
         f.write(summary + "\n\n")
